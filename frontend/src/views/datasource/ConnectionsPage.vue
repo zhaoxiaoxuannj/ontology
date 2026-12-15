@@ -407,7 +407,7 @@ const CATEGORIES: { key: ConnectionCategory; label: string; glyph: string; color
   { key: 'object_storage', label: '对象存储',   glyph: 'S3',  color: '#10b981', hint: 'S3 / OSS / MinIO' },
   { key: 'file_transfer',  label: '文件传输',   glyph: 'FTP', color: '#f59e0b', hint: 'FTP / SFTP / HDFS' },
   { key: 'message_queue',  label: '消息队列',   glyph: 'MQ',  color: '#8b5cf6', hint: 'Kafka / Pulsar' },
-  { key: 'api',            label: 'HTTP API',   glyph: 'API', color: '#ec4899', hint: 'REST / GraphQL' },
+  { key: 'api',            label: 'HTTP API',   glyph: 'API', color: '#ec4899', hint: 'REST API' },
 ]
 
 const categoryFilters = computed(() => [
@@ -547,7 +547,7 @@ function selectCategory(cat: ConnectionCategory) {
   form.category = cat
   form.type = capabilities.value[cat][0]
   // 默认端口
-  if (cat === 'database') form.port = ({ mysql: 3306, postgresql: 5432, oracle: 1521, sqlserver: 1433 } as any)[form.type] || 3306
+  if (cat === 'database') form.port = ({ mysql: 3306, postgresql: 5432, oracle: 1521, sqlserver: 1433, neo4j: 7687 } as any)[form.type] || 3306
   picker.open = false
   modal.open = true
 }
@@ -859,7 +859,7 @@ function categoryColor(cat: string) {
 function typeColor(t: string) {
   return ({
     mysql: 'blue', postgresql: 'cyan', oracle: 'red',
-    sqlserver: 'purple', hive: 'orange', clickhouse: 'gold',
+    sqlserver: 'purple', hive: 'orange', clickhouse: 'gold', neo4j: 'green',
     s3: 'green', oss: 'green', ftp: 'orange', sftp: 'gold',
     kafka: 'purple', rest: 'magenta',
   } as any)[t] || 'default'
@@ -886,7 +886,7 @@ function formatSize(n: number) {
 
 watch(() => form.type, (t) => {
   if (form.category === 'database') {
-    const def: Record<string, number> = { mysql: 3306, postgresql: 5432, oracle: 1521, sqlserver: 1433 }
+    const def: Record<string, number> = { mysql: 3306, postgresql: 5432, oracle: 1521, sqlserver: 1433, neo4j: 7687 }
     if (def[t] && !modal.editingId) form.port = def[t]
   }
 })
