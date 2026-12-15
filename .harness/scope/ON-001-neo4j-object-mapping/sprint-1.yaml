@@ -1,0 +1,150 @@
+# =============================================================================
+# Sprint Scope Declaration · Harness Boundary Sensor 输入
+# Change: on-001-neo4j-object-mapping
+# =============================================================================
+
+# --- 标识 ---
+sprint: 1
+feature: "ON-001-neo4j-object-mapping"
+ratified: "2026-12-15"
+amended: "2026-12-15"
+
+# --- 模块路径约定 ---
+package_prefix: "backend/app/,frontend/src/"
+
+# --- 模块声明 ---
+modules:
+
+  # 焦点模块：本 Sprint 在这些模块里写代码、改代码、加测试。
+  in_scope:
+    - id: data-plane-mapping-suggest
+      path: backend/app/services/data_plane/mapping_suggest_service.py
+      role: core
+      note: 扩展 Neo4j 资产推荐逻辑，添加 cypher_hint 返回
+    - id: data-plane-object-binding
+      path: backend/app/services/data_plane/object_binding_service.py
+      role: core
+      note: 扩展 Cypher transform 验证逻辑（正则 ^[nr]\.\w+$）
+    - id: data-plane-entity-data
+      path: backend/app/services/data_plane/entity_data_service.py
+      role: core
+      note: 适配 EntityDataService 生成 Cypher 查询
+    - id: frontend-datasource-connections
+      path: frontend/src/views/datasource/ConnectionsPage.vue
+      role: integration
+      note: 前端 UI 支持 Neo4j 连接配置和展示
+    - id: frontend-datasource-assets
+      path: frontend/src/views/datasource/AssetsPage.vue
+      role: integration
+      note: 前端 UI 支持 Neo4j 资产浏览和映射
+
+  # 出范围模块：本 Sprint 保留但不投入。
+  out_of_scope:
+    - id: connectors-core
+      path: backend/app/connectors
+      reason: Connector 核心逻辑已在 on-001-neo4j-datasource 完成，本 Sprint 不修改
+      decision: freeze
+    - id: api-routers
+      path: backend/app/api
+      reason: 无需新增 API 端点，仅扩展现有服务逻辑
+      decision: freeze
+    - id: repositories
+      path: backend/app/repositories
+      reason: 数据访问层无变更需求
+      decision: freeze
+    - id: models-schemas
+      path: backend/app/models,backend/app/schemas
+      reason: 现有模型和 Schema 足够，无需新增或修改
+      decision: freeze
+
+# --- 依赖方向规则 ---
+dependency_rules:
+
+  # 焦点模块之间互相依赖：合法。
+  - from: in_scope
+    to: in_scope
+    allow: true
+
+  # 焦点模块 → 出范围模块：默认禁止。
+  - from: in_scope
+    to: out_of_scope
+    allow: false
+    severity: error
+    note: |
+      in-scope 不得反向依赖 out-of-scope。
+      如果触发，3 选 1 处理：
+        1. 解耦：拔掉 in-scope 对 out-of-scope 的引用（推荐）
+        2. 升级 scope：把 out-of-scope 模块改回 in-scope（说明本 Sprint 范围划错了）
+        3. 登记到 known_violations.freeze（仅当成本太高、决定推到下个 Sprint 处理）
+      绝不允许第 4 选项："不管它，让它继续漏"。
+
+  # 出范围模块 → 焦点模块：警告级别。
+  - from: out_of_scope
+    to: in_scope
+    allow: false
+    severity: warning
+    note: 本 Sprint 内 out-of-scope 模块若新增对 in-scope 的引用，说明它正在被悄悄改动。
+
+  # 出范围模块之间：本 Sprint 不关心。
+  - from: out_of_scope
+    to: out_of_scope
+    allow: true
+
+# --- 横切豁免 ---
+cross_cutting_exempt:
+  class_patterns:
+    - "*ExceptionHandler"
+    - "*Aspect"
+    - "*EventListener"
+    - "*Configurator"
+    - "*Configuration"
+
+# --- 已知违规登记表 ---
+known_violations:
+  # data_plane → connectors (项目级历史违规，freeze)
+  - from: data-plane-service
+    to: connectors-core
+    files:
+      - path: backend/app/services/data_plane/entity_data_service.py
+        via: source-reference
+      - path: backend/app/services/data_plane/connection_service.py
+        via: source-reference
+      - path: backend/app/services/data_plane/asset_service.py
+        via: source-reference
+    reason: "auto-discovered on 2026-12-15; project-level historical violation"
+    decision: freeze
+    discovered_via: source-reference
+
+  # data_plane → repositories (分层架构历史违规，freeze)
+  - from: data-plane-service
+    to: repositories-layer
+    files:
+      - path: backend/app/services/data_plane/object_binding_service.py
+        via: source-reference
+      - path: backend/app/services/data_plane/entity_data_service.py
+        via: source-reference
+      - path: backend/app/services/data_plane/asset_service.py
+        via: source-reference
+    reason: "auto-discovered on 2026-12-15; service→repository layer dependency (project convention)"
+    decision: freeze
+    discovered_via: source-reference
+
+  # data_plane → models (ORM 实体引用，freeze)
+  - from: data-plane-service
+    to: models-layer
+    files:
+      - path: backend/app/services/data_plane/mapping_suggest_service.py
+        via: source-reference
+      - path: backend/app/services/data_plane/object_binding_service.py
+        via: source-reference
+      - path: backend/app/services/data_plane/entity_data_service.py
+        via: source-reference
+    reason: "auto-discovered on 2026-12-15; service imports ORM entities (project convention)"
+    decision: freeze
+    discovered_via: source-reference
+
+# --- 元数据 ---
+metadata:
+  report_path: .harness/sprints/ON-001-neo4j-object-mapping/sprint-1-boundary-report.md
+  enforce_in_l2: true
+  discovery_mode: false

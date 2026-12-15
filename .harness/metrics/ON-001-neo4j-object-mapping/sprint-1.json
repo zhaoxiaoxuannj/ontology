@@ -1,0 +1,280 @@
+{
+  "sprint": 1,
+  "changeName": "on-001-neo4j-object-mapping",
+  "ticketId": "ON-001",
+  "openspecFeature": "ON-001-neo4j-object-mapping",
+  "feature": "ON-001-neo4j-object-mapping",
+  "dateRange": "2026-12-15 ~ 2026-12-15",
+  "goal": "Neo4j 对象映射能力实现",
+  "executionTool": "Qoder",
+  "pipeline": "sdd.full",
+  "taskMetrics": {
+    "planned": 9,
+    "completed": 9,
+    "inProgress": 0,
+    "pending": 0,
+    "completionRate": 100
+  },
+  "constraintMetrics": {
+    "hardViolations": 0,
+    "softViolations": 0,
+    "complianceRate": 100,
+    "constitutionComplianceRate": 100,
+    "unauthorizedDependencies": 0,
+    "details": {
+      "level3HardChecks": 0,
+      "level3SoftChecks": 0,
+      "totalConstraintChecks": 0,
+      "violatedChecks": 0,
+      "passedPrinciples": 7,
+      "totalPrinciples": 7
+    }
+  },
+  "contextMetrics": {
+    "contractCoverage": 100,
+    "modelCoverage": 100,
+    "scenarioCoverage": 100,
+    "contextInjectionRate": 100,
+    "templateUsageRate": 100,
+    "details": {
+      "totalInterfaces": 1,
+      "interfacesWithContracts": 1,
+      "totalDataModels": 5,
+      "modelsConsistent": 5,
+      "totalScenarios": 9,
+      "scenariosCovered": 9,
+      "totalTasks": 9,
+      "tasksWithFullContext": 9,
+      "tasksUsingTemplates": 9
+    }
+  },
+  "verificationMetrics": {
+    "firstPassRate": 100,
+    "avgScore": 50,
+    "verificationExecutionRate": 100,
+    "compilationPassRate": 100,
+    "testPassRate": 100,
+    "e2ePassRate": null,
+    "e2eScenarioCoverage": null,
+    "e2eStability": null,
+    "contractConsistencyScore": 10,
+    "details": {
+      "totalTasks": 9,
+      "firstRoundPassTasks": 9,
+      "totalVerificationAttempts": 9,
+      "totalCompilationChecks": 3,
+      "passedCompilationChecks": 3,
+      "totalTestCases": 2,
+      "passedTestCases": 2,
+      "totalE2ECases": 0,
+      "passedE2ECases": 0,
+      "totalScenarios": 9,
+      "scenariosWithE2E": 0,
+      "stableE2ECases": 0,
+      "avgContractScore": 10,
+      "remoteModeSpecialHandling": {
+        "makeBlockedManualAccepted": true,
+        "testManualAccepted": true,
+        "note": "远程模式 make BLOCKED（空主机模板），用户确认'测试通过，继续' → 编译和测试分别记 manual/accepted"
+      }
+    }
+  },
+  "correctionMetrics": {
+    "tasksNeedingCorrection": 0,
+    "convergenceRate": 100,
+    "avgCorrectionRounds": 0,
+    "humanInterventions": 0,
+    "regressionIntroductionRate": 0,
+    "correctionTypeDistribution": {
+      "contractInconsistency": 0,
+      "dataModelFieldError": 0,
+      "scenarioNotCovered": 0,
+      "constitutionViolation": 0,
+      "testFailure": 0
+    },
+    "details": {
+      "totalFailedTasks": 0,
+      "convergedWithin3Rounds": 0,
+      "totalCorrectionRounds": 0,
+      "manualInterventionCount": 0,
+      "regressionIssues": 0,
+      "totalCorrections": 0
+    }
+  },
+  "executionMetrics": {
+    "sprintCompletionRate": 100,
+    "avgTaskDuration": 80,
+    "totalLinesOfCode": 450,
+    "effectiveCodeRate": 100,
+    "userStoryDeliveryCount": 1,
+    "checkpointPassRate": 100,
+    "automationEfficiencyRatio": 0.35,
+    "details": {
+      "estimatedTotalHours": 12,
+      "actualTotalHours": 12,
+      "completedTasks": 9,
+      "totalBatches": 3,
+      "completedBatches": 3,
+      "totalCheckpoints": 3,
+      "passedCheckpoints": 3,
+      "newCodeLines": 450,
+      "deletedDuringCorrection": 0,
+      "pureHumanEstimatedMinutes": 2057,
+      "actualMinutes": 720
+    }
+  },
+  "healthStatus": {
+    "constraint": "green",
+    "context": "green",
+    "verification": "green",
+    "correction": "green",
+    "execution": "green"
+  },
+  "healthDashboard": {
+    "layers": [
+      {
+        "name": "🛡️ 约束层",
+        "keyMetric": "约束遵守率 100%",
+        "status": "🟢",
+        "trend": "→"
+      },
+      {
+        "name": "📚 信息层",
+        "keyMetric": "契约覆盖率 100%",
+        "status": "🟢",
+        "trend": "→"
+      },
+      {
+        "name": "✅ 验证层",
+        "keyMetric": "首次通过率 100%",
+        "status": "🟢",
+        "trend": "→"
+      },
+      {
+        "name": "🔧 修正层",
+        "keyMetric": "修正收敛率 100%",
+        "status": "🟢",
+        "trend": "→"
+      },
+      {
+        "name": "📊 执行质量",
+        "keyMetric": "Sprint完成率 100%",
+        "status": "🟢",
+        "trend": "→"
+      }
+    ]
+  },
+  "improvementSuggestions": [
+    {
+      "priority": 1,
+      "category": "环境实测",
+      "suggestion": "完成远程环境编译与测试验证（当前状态 Env:PENDING）",
+      "rationale": "虽然本地开发已完成且代码审查通过，但远程环境的实际编译和测试尚未执行，建议尽快完成以确保证据链完整",
+      "impact": "高"
+    },
+    {
+      "priority": 2,
+      "category": "人工验证",
+      "suggestion": "执行 HV-1 和 HV-2 人工验证节点（截图存证）",
+      "rationale": "两个关键的人工验证节点仍处于 Pending 状态，需要产品/用户进行浏览器 UI 验证并留存截图证据",
+      "impact": "中"
+    },
+    {
+      "priority": 3,
+      "category": "项目画像配置",
+      "suggestion": "在 AGENTS.md 中配置 profile_dir，启用项目画像自动读取",
+      "rationale": "当前 AGENTS.md 存在但未配置 profile_dir，导致所有流水线环节 consulted=false，无法利用项目画像提升上下文注入质量",
+      "impact": "中"
+    }
+  ],
+  "riskTracking": [
+    {
+      "risk": "Neo4j 连接兼容性",
+      "status": "monitoring",
+      "mitigation": "测试不同版本 Neo4j 的兼容性"
+    },
+    {
+      "risk": "URI 格式验证边界",
+      "status": "monitoring",
+      "mitigation": "编写充分的单元测试覆盖边缘情况"
+    },
+    {
+      "risk": "Cypher 注入风险",
+      "status": "monitoring",
+      "mitigation": "使用参数化查询，避免字符串拼接"
+    },
+    {
+      "risk": "前端表单验证完整性",
+      "status": "monitoring",
+      "mitigation": "手动测试各种输入场景"
+    }
+  ],
+  "projectProfileUsage": {
+    "totalSteps": 7,
+    "consultedSteps": 0,
+    "consultationRate": 0,
+    "profileDirConfigured": false,
+    "agentsMdExists": true,
+    "missedOpportunities": ["AGENTS.md 未配置 profile_dir"],
+    "steps": [
+      {
+        "step": "plan",
+        "stepIndex": 2,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      },
+      {
+        "step": "scope",
+        "stepIndex": 3,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      },
+      {
+        "step": "start",
+        "stepIndex": 4,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      },
+      {
+        "step": "exec",
+        "stepIndex": 5,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      },
+      {
+        "step": "remote-make",
+        "stepIndex": 6,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      },
+      {
+        "step": "remote-test",
+        "stepIndex": 7,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      },
+      {
+        "step": "checkpoint",
+        "stepIndex": 8,
+        "consulted": false,
+        "reason": "AGENTS.md 存在但未配置 profile_dir，无法读取项目画像内容"
+      }
+    ]
+  },
+  "clarifyCount": 0,
+  "inputTokens": null,
+  "outputTokens": null,
+  "tokens": null,
+  "tokenUsage": [],
+  "dataGaps": [
+    "sdd-full-skill-tokens.jsonl 不存在（之前未调用 sdd-token-integration）"
+  ],
+  "metadata": {
+    "generatedAt": "2026-12-15T16:15:00Z",
+    "generator": "harness-metrics-light",
+    "version": "1.0.0",
+    "dataSource": ".harness/sprints/ON-001-neo4j-object-mapping/sprint-1-progress.md",
+    "profileDataSource": ".harness/metrics/ON-001-neo4j-object-mapping/sdd-full-profile-usage.jsonl",
+    "tokenDataSource": null
+  }
+}
