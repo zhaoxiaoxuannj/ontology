@@ -1,0 +1,48 @@
+sprint: 1
+feature: on-001-neo4j-datasource
+ratified: 2026-12-15
+package_prefix: backend.app
+
+modules:
+  in_scope:
+    - id: connectors
+      path: backend/app/connectors
+      reason: "新增 Neo4j Connector 实现"
+    - id: models
+      path: backend/app/models
+      reason: "更新 connection.py 注释说明"
+
+  out_of_scope:
+    - id: api
+      path: backend/app/api
+      reason: "本 change 无需修改 API 端点"
+    - id: services
+      path: backend/app/services
+      reason: "Connector 实现不涉及业务逻辑服务"
+    - id: repositories
+      path: backend/app/repositories
+      reason: "无数据持久化变更"
+    - id: schemas
+      path: backend/app/schemas
+      reason: "无新 Schema 定义"
+    - id: core
+      path: backend/app/core
+      reason: "无核心框架变更"
+    - id: utils
+      path: backend/app/utils
+      reason: "无工具函数新增"
+    - id: migrations
+      path: backend/app/migrations
+      reason: "无数据库迁移需求"
+
+dependency_rules:
+  - "in_scope 模块不得引用 out_of_scope 模块的内部实现"
+  - "out_of_scope 模块不得因本 change 产生新的依赖"
+  - "connectors 模块应保持独立性，不引入业务逻辑耦合"
+  - "models 模块的变更仅限于注释更新，不修改字段或关系"
+
+known_violations: []
+
+metadata:
+  discovery_mode: false
+  report_path: .harness/scope/on-001-neo4j-datasource/sprint-1.discovery-report.md

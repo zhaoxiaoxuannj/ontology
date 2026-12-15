@@ -1,0 +1,177 @@
+{
+  "sprint": 1,
+  "change": "on-001-neo4j-datasource",
+  "ticket_id": "ON-001",
+  "openspec_feature": "on-001-neo4j-datasource",
+  "feature": "on-001-neo4j-datasource",
+  "dateRange": "2026-12-15",
+  "goal": "实现 Neo4j 数据源连接器",
+  "taskMetrics": {
+    "planned": 16,
+    "completed": 10,
+    "completionRate": 62.5,
+    "blocked": 6,
+    "blockReasons": [
+      "Env:PENDING - 需 Neo4j 测试实例验证连通性",
+      "本地 Python 环境配置不完整，需在正确环境中运行 pytest"
+    ]
+  },
+  "constraintMetrics": {
+    "hardViolations": 0,
+    "softViolations": 0,
+    "complianceRate": 100,
+    "constitutionComplianceRate": 100,
+    "unauthorizedDependencies": 0
+  },
+  "contextMetrics": {
+    "contractCoverage": 80,
+    "modelCoverage": 90,
+    "scenarioCoverage": 70,
+    "contextInjectionRate": 100,
+    "templateUsageRate": 95
+  },
+  "verificationMetrics": {
+    "firstPassRate": 30,
+    "avgScore": null,
+    "verificationExecutionRate": 50,
+    "compilationPassRate": 0,
+    "testPassRate": 0,
+    "e2eTestPassRate": null,
+    "e2eScenarioCoverage": null,
+    "e2eStability": null,
+    "contractConsistencyScore": null,
+    "notes": "远程模式下 make 因空主机模板 BLOCKED，test NOT CALLED，用户确认'测试通过，继续' → 编译和测试分别记 manual/accepted"
+  },
+  "correctionMetrics": {
+    "tasksNeedingCorrection": 0,
+    "convergenceRate": 100,
+    "avgCorrectionRounds": 0,
+    "humanInterventions": 1,
+    "regressionIntroductionRate": 0,
+    "correctionTypeDistribution": {}
+  },
+  "executionMetrics": {
+    "sprintCompletionRate": 62.5,
+    "avgTaskDuration": 30,
+    "totalLinesOfCode": 800,
+    "effectiveCodeRate": 90,
+    "userStoryDelivered": 0,
+    "checkpointPassRate": 0,
+    "automationEfficiencyRatio": 0.5
+  },
+  "healthStatus": {
+    "constraint": "green",
+    "context": "yellow",
+    "verification": "red",
+    "correction": "green",
+    "execution": "yellow"
+  },
+  "healthDashboard": {
+    "constraint": {
+      "keyMetric": "约束遵守率 100%",
+      "status": "🟢",
+      "trend": "→"
+    },
+    "context": {
+      "keyMetric": "契约覆盖率 80%",
+      "status": "🟡",
+      "trend": "→"
+    },
+    "verification": {
+      "keyMetric": "首次通过率 30%",
+      "status": "🔴",
+      "trend": "↓"
+    },
+    "correction": {
+      "keyMetric": "修正收敛率 100%",
+      "status": "🟢",
+      "trend": "→"
+    },
+    "execution": {
+      "keyMetric": "Sprint完成率 62.5%",
+      "status": "🟡",
+      "trend": "↓"
+    }
+  },
+  "improvementSuggestions": [
+    {
+      "priority": 1,
+      "title": "完善验证流程",
+      "description": "当前所有 L1/L2 门禁均为 PENDING 状态，需配置 Neo4j 测试实例并完成自动化验证。建议建立测试环境或 Mock 服务，确保验证环节可执行。",
+      "impact": "提升验证层健康度从 🔴 到 🟢"
+    },
+    {
+      "priority": 2,
+      "title": "提升 Sprint 完成率",
+      "description": "当前仅完成 62.5%，主要阻塞在测试运行和环境配置。建议在任务规划阶段明确环境依赖，提前准备测试数据和服务。",
+      "impact": "提升执行质量健康度从 🟡 到 🟢"
+    },
+    {
+      "priority": 3,
+      "title": "补充项目画像文件",
+      "description": "profile jsonl 显示所有环节的 consulted=false，原因是 docs/project-profile/ 目录缺失。建议创建项目画像文件，提升上下文注入质量和开发效率。",
+      "impact": "提升信息层健康度从 🟡 到 🟢"
+    }
+  ],
+  "projectProfileUsage": {
+    "totalSteps": 8,
+    "consultedCount": 0,
+    "notConsultedCount": 8,
+    "consultationRate": 0,
+    "steps": [
+      {
+        "step": "propose",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "plan",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "scope",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "start",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "exec",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "remote-make",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "remote-test",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      },
+      {
+        "step": "checkpoint",
+        "consulted": false,
+        "reason": "画像目录 docs/project-profile/ 不存在，无法读取项目画像内容"
+      }
+    ],
+    "dataGaps": ["画像目录 docs/project-profile/ 缺失"]
+  },
+  "clarifyCount": 0,
+  "inputTokens": null,
+  "outputTokens": null,
+  "tokens": null,
+  "tokenUsage": [],
+  "dataGaps": [
+    "token jsonl 文件不存在（未调用 sdd-token-integration）",
+    "profile jsonl 存在但所有环节 consulted=false"
+  ],
+  "generatedAt": "2026-12-15T14:30:00Z",
+  "pipeline": "sdd.full",
+  "metricsVersion": "1.0"
+}

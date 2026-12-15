@@ -1,0 +1,16 @@
+- [x] ON-001-neo4j-datasource-1.1 1.1 在 `backend/requirements.txt` 添加 `neo4j>=5.0,<6.0` | L1:- L2:- |
+- [x] ON-001-neo4j-datasource-1.2 1.2 更新 `backend/app/models/connection.py` 注释，将 neo4j 加入 database type 说明 | L1:- L2:- |
+- [ ] 🚧 **批次1.1门禁: L1 Step4 (启动+依赖验证)** | 结果: Env:PENDING - neo4j 驱动已添加到 requirements.txt，但本地 Python 3.10 环境缺少 pip，需手动安装或配置虚拟环境后验证 |
+- [x] ON-001-neo4j-datasource-2.1 2.1 创建 `backend/app/connectors/neo4j.py`，定义 Neo4jConnector 类并添加注册装饰器 | L1:- L2:- |
+- [x] ON-001-neo4j-datasource-2.2 2.2 实现 `test()` 方法：使用 GraphDatabase.driver() 建立连接并执行简单查询验证 | L1:- L2:- |
+- [x] ON-001-neo4j-datasource-2.3 2.3 实现 `connect()/close()` 方法：管理 Session 生命周期 | L1:- L2:- |
+- [ ] 🚧 **批次2.1门禁: L1 Step4 (启动+接口端点验证)** | 结果: Env:PENDING - Connector 已实现但需 Neo4j 测试实例验证连通性 |
+- [x] ON-001-neo4j-datasource-2.4 2.4 实现 `list_tables()` 方法：执行 `CALL db.labels()` 返回节点标签列表 | L1:- L2:- |
+- [x] ON-001-neo4j-datasource-2.5 2.5 实现 `get_table_schema()` 方法：对指定标签执行 Cypher 查询提取属性名和类型 | L1:- L2:- |
+- [x] ON-001-neo4j-datasource-2.6 2.6 实现 `preview_table()` 方法：执行 `MATCH (n:Label) RETURN n LIMIT N` 并展开为行列格式 | L1:- L2:- |
+- [ ] 🚧 **批次2.2门禁: L1 Step4 (启动+数据迁移验证)** | 结果: Env:PENDING - 元数据发现方法已实现但需 Neo4j 测试实例验证 |
+- [x] ON-001-neo4j-datasource-2.7 2.7 实现 `execute_sql()` 方法：执行任意 Cypher 查询，添加 30 秒超时保护 | L1:- L2:- |
+- [ ] 🚧 **批次2.3门禁: L1 Step4 (启动+接口端点验证)** | 结果: Env:PENDING - Cypher 查询执行已实现但需 Neo4j 测试实例验证 |
+- [x] ON-001-neo4j-datasource-3.1 3.1 编写单元测试 `backend/tests/test_neo4j_connector.py`，覆盖连通性测试、元数据发现和查询执行 | L1:- L2:- |
+- [ ] ON-001-neo4j-datasource-3.2 3.2 运行测试套件，确保无回归问题 | L1:Env:PENDING - 本地 Python 环境配置不完整，需在正确环境中运行 pytest |
+- [ ] 🚧 **批次3.1门禁: L1 Step4 (启动+接口调用链验证)** | 结果: Env:PENDING - 测试文件已创建但需在正确 Python 环境中运行 pytest 验证 |
