@@ -138,6 +138,18 @@ AGENT_TOOL_SPECS: tuple[AgentToolSpec, ...] = (
         required=("entity_name",),
     ),
     AgentToolSpec(
+        name="ontology_semantic_search",
+        description="通过自然语言描述进行语义搜索，返回最相关的实体实例。适用于模糊查询、概念匹配等场景。底层使用 Neo4j 向量索引（如果启用）。用法：在 filters 中添加 _semantic_query 字段。",
+        parameters={
+            "entity_name": {"type": "string", "description": "实体名称"},
+            "query": {"type": "string", "description": "自然语言查询描述，如'性能较差的服务器'"},
+            "filters": {"type": "object", "description": "额外的精确过滤条件（可选）"},
+            "top_k": {"type": "integer", "description": "返回结果数量，默认 10"},
+            "min_score": {"type": "number", "description": "最小相似度阈值 0-1，默认 0.7"},
+        },
+        required=("entity_name", "query"),
+    ),
+    AgentToolSpec(
         name="ontology_get_attr_mapping",
         description="获取实体属性到物理数据库字段的映射关系，用于编写 SQL 前了解字段名。",
         parameters={

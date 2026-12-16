@@ -93,7 +93,9 @@ def get_llm_client(
     """
     # 如果显式传入了参数，直接使用
     if api_key and api_base:
-        return _instrument_client(_create_client(api_key, api_base), db, scene)
+        client = _create_client(api_key, api_base)
+        client._model_name = "unknown"  # 显式传入时不知道模型名称
+        return _instrument_client(client, db, scene)
 
     # 尝试从数据库解析
     if db:
@@ -101,6 +103,7 @@ def get_llm_client(
         if model_config:
             logger.info(f"使用数据库模型配置 (场景: {scene}): {model_config.get('model', 'unknown')}")
             client = _create_client(model_config["api_key"], model_config["base_url"])
+            client._model_name = model_config.get("model", "unknown")  # ← 设置模型名称
             if model_config.get("timeout_seconds") is not None:
                 client = client.with_options(timeout=float(model_config["timeout_seconds"]))
             options = {key: model_config[key] for key in ("temperature", "max_tokens", "top_p") if key in model_config}
@@ -115,10 +118,12 @@ def get_llm_client(
     # 回退到环境变量
     fallback = _SCENE_FALLBACKS.get(scene, _SCENE_FALLBACKS["general"])
     logger.info(f"使用环境变量模型配置 (场景: {scene}): {fallback['model']}")
-    return _instrument_client(_create_client(
+    client = _create_client(
         api_key or fallback["api_key"],
         api_base or fallback["base_url"],
-    ), db, scene)
+    )
+    client._model_name = fallback["model"]  # ← 设置模型名称
+    return _instrument_client(client, db, scene)
 
 
 def _instrument_client(client, db, scene):
@@ -134,6 +139,9 @@ def _instrument_client(client, db, scene):
     from app.repositories.monitor_repo import MonitorRepository
     factory = sessionmaker(bind=db.get_bind()) if isinstance(db, Session) else SessionLocal
     original = client.chat.completions.create
+    
+    # 存储场景信息，供后续使用
+    client._scene = scene
 
     def persist(values):
         try:

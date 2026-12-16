@@ -1,0 +1,281 @@
+{
+  "nodes": {
+    "Product": [
+      {
+        "id": "P0000001",
+        "props": {
+          "name": "产品型号-1",
+          "category": "网络设备"
+        }
+      },
+      {
+        "id": "P0000002",
+        "props": {
+          "name": "产品型号-2",
+          "category": "网络设备"
+        }
+      },
+      {
+        "id": "P0000003",
+        "props": {
+          "name": "产品型号-3",
+          "category": "网络设备"
+        }
+      },
+      {
+        "id": "P0000004",
+        "props": {
+          "name": "产品型号-4",
+          "category": "网络设备"
+        }
+      },
+      {
+        "id": "P0000005",
+        "props": {
+          "name": "产品型号-5",
+          "category": "网络设备"
+        }
+      }
+    ],
+    "InstallationPackage": [
+      {
+        "id": "K0000001",
+        "props": {
+          "name": "pkg_1.tar.gz",
+          "version": "3.1.0",
+          "size_mb": 7
+        }
+      },
+      {
+        "id": "K0000002",
+        "props": {
+          "name": "pkg_2.tar.gz",
+          "version": "3.2.0",
+          "size_mb": 14
+        }
+      },
+      {
+        "id": "K0000003",
+        "props": {
+          "name": "pkg_3.tar.gz",
+          "version": "3.3.0",
+          "size_mb": 21
+        }
+      },
+      {
+        "id": "K0000004",
+        "props": {
+          "name": "pkg_4.tar.gz",
+          "version": "3.4.0",
+          "size_mb": 28
+        }
+      },
+      {
+        "id": "K0000005",
+        "props": {
+          "name": "pkg_5.tar.gz",
+          "version": "3.5.0",
+          "size_mb": 35
+        }
+      },
+      {
+        "id": "K0000006",
+        "props": {
+          "name": "pkg_6.tar.gz",
+          "version": "3.6.0",
+          "size_mb": 42
+        }
+      },
+      {
+        "id": "K0000007",
+        "props": {
+          "name": "pkg_7.tar.gz",
+          "version": "3.7.0",
+          "size_mb": 49
+        }
+      },
+      {
+        "id": "K0000008",
+        "props": {
+          "name": "pkg_8.tar.gz",
+          "version": "3.8.0",
+          "size_mb": 56
+        }
+      },
+      {
+        "id": "K0000009",
+        "props": {
+          "name": "pkg_9.tar.gz",
+          "version": "3.9.0",
+          "size_mb": 63
+        }
+      },
+      {
+        "id": "K0000010",
+        "props": {
+          "name": "pkg_10.tar.gz",
+          "version": "3.10.0",
+          "size_mb": 70
+        }
+      }
+    ],
+    "Platform": [
+      {
+        "id": "Windows",
+        "props": {
+          "name": "Windows"
+        }
+      },
+      {
+        "id": "Linux",
+        "props": {
+          "name": "Linux"
+        }
+      },
+      {
+        "id": "ARM64",
+        "props": {
+          "name": "ARM64"
+        }
+      },
+      {
+        "id": "macOS",
+        "props": {
+          "name": "macOS"
+        }
+      }
+    ]
+  },
+  "relationships": [
+    {
+      "type": "HAS_PACKAGE",
+      "start_label": "Product",
+      "start": "P0000001",
+      "end_label": "InstallationPackage",
+      "end": "K0000001",
+      "props": {
+        "since": "3.0"
+      }
+    },
+    {
+      "type": "HAS_PACKAGE",
+      "start_label": "Product",
+      "start": "P0000002",
+      "end_label": "InstallationPackage",
+      "end": "K0000002",
+      "props": {
+        "since": "3.0"
+      }
+    },
+    {
+      "type": "HAS_PACKAGE",
+      "start_label": "Product",
+      "start": "P0000003",
+      "end_label": "InstallationPackage",
+      "end": "K0000003",
+      "props": {
+        "since": "3.0"
+      }
+    },
+    {
+      "type": "HAS_PACKAGE",
+      "start_label": "Product",
+      "start": "P0000004",
+      "end_label": "InstallationPackage",
+      "end": "K0000004",
+      "props": {
+        "since": "3.0"
+      }
+    },
+    {
+      "type": "HAS_PACKAGE",
+      "start_label": "Product",
+      "start": "P0000005",
+      "end_label": "InstallationPackage",
+      "end": "K0000005",
+      "props": {
+        "since": "3.0"
+      }
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000001",
+      "end_label": "Platform",
+      "end": "Windows",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000002",
+      "end_label": "Platform",
+      "end": "Linux",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000003",
+      "end_label": "Platform",
+      "end": "ARM64",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000004",
+      "end_label": "Platform",
+      "end": "macOS",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000005",
+      "end_label": "Platform",
+      "end": "Windows",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000006",
+      "end_label": "Platform",
+      "end": "Linux",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000007",
+      "end_label": "Platform",
+      "end": "ARM64",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000008",
+      "end_label": "Platform",
+      "end": "macOS",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000009",
+      "end_label": "Platform",
+      "end": "Windows",
+      "props": {}
+    },
+    {
+      "type": "RUNS_ON",
+      "start_label": "InstallationPackage",
+      "start": "K0000010",
+      "end_label": "Platform",
+      "end": "Linux",
+      "props": {}
+    }
+  ]
+}

@@ -7,6 +7,7 @@ from .custom_script import CustomScriptExecutor
 from .modify_attribute import ModifyAttributeExecutor
 from .notification import NotificationExecutor
 from .sql_exec import SqlExecExecutor
+from .ssh_exec import SshExecExecutor
 
 EXECUTOR_REGISTRY: dict[str, type[BaseActionExecutor]] = {
     "api_call": ApiCallExecutor,
@@ -15,6 +16,7 @@ EXECUTOR_REGISTRY: dict[str, type[BaseActionExecutor]] = {
     "notification": NotificationExecutor,
     "call_function": CallFunctionExecutor,
     "custom_script": CustomScriptExecutor,
+    "ssh_exec": SshExecExecutor,
 }
 
 

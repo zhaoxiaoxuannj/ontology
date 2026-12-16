@@ -69,7 +69,12 @@
           <span class="onto-card__status" :class="{'onto-card__status--active':item.active_version_id}">{{ item.active_version_id ? '已发布 · ' + (item.version_number || '活动版本') : '尚未发布' }}</span>
           <div class="onto-card__actions">
             <button class="onto-card__action-btn" @click.stop="goDetail(item.code)">详情</button>
-            <button class="onto-card__action-btn onto-card__action-btn--del" :disabled="!canDelete || deletingId === item.id" :aria-label="`删除本体 ${item.name}`" @click.stop="handleDelete(item)">
+            <button 
+              class="onto-card__action-btn onto-card__action-btn--del" 
+              :disabled="!canDelete || deletingId === item.id"
+              :aria-label="`删除本体 ${item.name}`" 
+              @click.stop="handleDelete(item)"
+            >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 4h8M5 4V3h4v1M4 4v7h6V4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </div>
@@ -179,14 +184,20 @@ async function handleCreate() {
 }
 
 async function handleDelete(item: any) {
-  if (!canDelete.value || deletingId.value || !confirm(`确定删除本体「${item.name}」？`)) return
+  if (!canDelete.value || deletingId.value || !confirm(`确定删除本体「${item.name}」？此操作将级联删除所有实体、关系和历史版本，且不可恢复。`)) return
   deletingId.value = item.id
   try {
     await scenarioApi.remove(item.id)
-    message.success('本体已删除')
+    message.success('本体及关联数据已删除')
     await loadScenarios()
-  } catch (error) {
-    message.error(errorText(error, '本体删除失败，请重试'))
+  } catch (error: any) {
+    // 解析 400 冲突错误的详细信息（跨本体引用）
+    const detail = error?.response?.data?.detail
+    if (error?.response?.status === 400 && typeof detail === 'string' && detail.includes('引用')) {
+      message.error(detail)
+    } else {
+      message.error(errorText(error, '本体删除失败，请重试'))
+    }
   } finally {
     deletingId.value = null
   }
@@ -458,6 +469,11 @@ onMounted(loadScenarios)
 .onto-card__action-btn--del {
   color: var(--neutral-400, #aaa);
   padding: 4px;
+}
+
+.onto-card__action-btn--del:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .onto-card__action-btn--del:hover { color: #dc2626; }

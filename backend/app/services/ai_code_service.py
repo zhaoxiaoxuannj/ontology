@@ -44,10 +44,12 @@ class AiCodeService:
             llm_messages.append({"role": msg["role"], "content": msg["content"]})
 
         client = get_llm_client(self.db, scene="general")
+        model_name = getattr(client, '_model_name', 'unknown')
+        logger.info(f"AI代码生成 - 模型: {model_name}, base_url: {client.base_url}")
         full_response = ""
 
         stream = client.chat.completions.create(
-            model=client._model_name if hasattr(client, "_model_name") else "gpt-4",
+            model=getattr(client, '_model_name', 'unknown'),
             messages=llm_messages,
             stream=True,
         )

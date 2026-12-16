@@ -259,9 +259,17 @@ class HydrationService:
                         validate_transform(prop.transform)
                         if prop.name == obj.primaryKey:
                             raise ValueError("主键属性不能配置 transform")
+                        
+                        # 获取连接信息，用于构建 Cypher 查询
+                        connection = self.conn_svc._must_get(asset.connection_id) if asset.connection_id else None
+                        label = (asset.locator or {}).get("table", "") if connection and connection.type == "neo4j" else ""
                         quote = self._quote(asset)
+                        
+                        # 同时提供 SQL 和 Cypher，由 ExecuteService 根据连接类型选择
                         sample = self.exec_svc.execute(ExecuteRequest(
-                            asset_id=aid, sql=f"SELECT {self._quoted(column, quote)} FROM <asset> LIMIT 100",
+                            asset_id=aid,
+                            sql=f"SELECT {self._quoted(column, quote)} FROM <asset> LIMIT 100",
+                            cypher=f"MATCH (n:`{label}`) RETURN n.`{column}` AS value LIMIT 100" if connection and connection.type == "neo4j" else None,
                             params={}, purpose="hydrate.transform_sample", bypass_cache=True,
                         ))
                         converted = [apply_transform(row[0], prop.transform) for row in sample.rows]
@@ -379,14 +387,35 @@ class HydrationService:
                     src_table = (src_asset_obj.locator or {}).get("table", "")
                     tgt_table = (tgt_asset_obj.locator or {}).get("table", "")
                     quote = self._quote(src_asset_obj)
-                    join_sql = (
-                        f"SELECT COUNT(*) AS cnt FROM {self._table_quoted(src_table, quote)} s "
-                        f"JOIN {self._table_quoted(tgt_table, quote)} t "
-                        f"ON s.{self._quoted(src_pk, quote)} = t.{self._quoted(tgt_pk, quote)}"
-                    )
+                    
+                    # 获取连接类型，构建对应的查询
+                    connection = self.conn_svc._must_get(src_asset_obj.connection_id) if src_asset_obj.connection_id else None
+                    is_neo4j = connection and connection.type == "neo4j"
+                    
+                    if is_neo4j:
+                        # Neo4j: MATCH (s:`SrcLabel`)-[r]->(t:`TgtLabel`) WHERE s.`src_pk` = t.`tgt_pk` RETURN count(s) AS cnt
+                        join_cypher = (
+                            f"MATCH (s:`{src_table}`), (t:`{tgt_table}`) "
+                            f"WHERE s.`{src_pk}` = t.`{tgt_pk}` "
+                            f"RETURN count(s) AS cnt"
+                        )
+                        join_sql = None
+                    else:
+                        # SQL: SELECT COUNT(*) FROM src JOIN tgt ON src.pk = tgt.pk
+                        join_sql = (
+                            f"SELECT COUNT(*) AS cnt FROM {self._table_quoted(src_table, quote)} s "
+                            f"JOIN {self._table_quoted(tgt_table, quote)} t "
+                            f"ON s.{self._quoted(src_pk, quote)} = t.{self._quoted(tgt_pk, quote)}"
+                        )
+                        join_cypher = None
+                    
                     r = self.exec_svc.execute(ExecuteRequest(
-                        asset_id=src_assets[0], sql=join_sql, params={},
-                        purpose="hydrate.relation_check", bypass_cache=True,
+                        asset_id=src_assets[0],
+                        sql=join_sql,
+                        cypher=join_cypher,
+                        params={},
+                        purpose="hydrate.relation_check",
+                        bypass_cache=True,
                         additional_asset_ids=[tgt_assets[0]],
                     ))
                     cnt = int(r.rows[0][0]) if r.rows else 0
@@ -476,12 +505,32 @@ class HydrationService:
             pk_col = self._mapped_column(obj, obj.primaryKey)
             quote = self._quote(asset)
             quoted_pk = self._quoted(pk_col, quote)
+            
+            # 获取连接类型，构建对应的查询
+            connection = self.conn_svc._must_get(asset.connection_id) if asset.connection_id else None
+            is_neo4j = connection and connection.type == "neo4j"
+            label = (asset.locator or {}).get("table", "") if is_neo4j else ""
 
             # PK 唯一性检查
             try:
+                if is_neo4j:
+                    # Neo4j: MATCH (n:`Label`) WITH n.`pk` AS pk, count(n) AS cnt WHERE cnt > 1 RETURN pk, cnt LIMIT 10
+                    pk_cypher = (
+                        f"MATCH (n:`{label}`) "
+                        f"WITH n.`{pk_col}` AS pk, count(n) AS cnt "
+                        f"WHERE cnt > 1 "
+                        f"RETURN pk, cnt LIMIT 10"
+                    )
+                    pk_sql = None
+                else:
+                    # SQL: SELECT pk, COUNT(*) FROM table GROUP BY pk HAVING COUNT(*) > 1 LIMIT 10
+                    pk_sql = f"SELECT {quoted_pk}, COUNT(*) AS cnt FROM <asset> GROUP BY {quoted_pk} HAVING COUNT(*) > 1 LIMIT 10"
+                    pk_cypher = None
+                
                 r = self.exec_svc.execute(ExecuteRequest(
                     asset_id=aid,
-                    sql=f"SELECT {quoted_pk}, COUNT(*) AS cnt FROM <asset> GROUP BY {quoted_pk} HAVING COUNT(*) > 1 LIMIT 10",
+                    sql=pk_sql,
+                    cypher=pk_cypher,
                     params={}, purpose="hydrate.pk_check", bypass_cache=True,
                 ))
                 pk_checks += 1
@@ -514,10 +563,29 @@ class HydrationService:
                 column = prop.source_column or prop.source_field or prop.name
                 property_asset = asset_cache.get(prop.source_asset_id) if prop.source_asset_id else asset
                 quoted_column = self._quoted(column, self._quote(property_asset or asset))
+                
+                # 获取连接类型，构建对应的查询
+                prop_connection = self.conn_svc._must_get((property_asset or asset).connection_id) if (property_asset or asset).connection_id else None
+                is_neo4j_prop = prop_connection and prop_connection.type == "neo4j"
+                prop_label = ((property_asset or asset).locator or {}).get("table", "") if is_neo4j_prop else ""
+                
                 try:
+                    if is_neo4j_prop:
+                        # Neo4j: MATCH (n:`Label`) RETURN count(CASE WHEN n.`col` IS NULL THEN 1 END) AS nn, count(n) AS total
+                        null_cypher = (
+                            f"MATCH (n:`{prop_label}`) "
+                            f"RETURN count(CASE WHEN n.`{column}` IS NULL THEN 1 END) AS nn, count(n) AS total"
+                        )
+                        null_sql = None
+                    else:
+                        # SQL: SELECT SUM(CASE WHEN col IS NULL THEN 1 ELSE 0 END) AS nn, COUNT(*) AS total FROM table
+                        null_sql = f"SELECT SUM(CASE WHEN {quoted_column} IS NULL THEN 1 ELSE 0 END) AS nn, COUNT(*) AS total FROM <asset>"
+                        null_cypher = None
+                    
                     r = self.exec_svc.execute(ExecuteRequest(
                         asset_id=prop.source_asset_id or aid,
-                        sql=f"SELECT SUM(CASE WHEN {quoted_column} IS NULL THEN 1 ELSE 0 END) AS nn, COUNT(*) AS total FROM <asset>",
+                        sql=null_sql,
+                        cypher=null_cypher,
                         params={}, purpose="hydrate.null_check", bypass_cache=True,
                     ))
                     if r.rows:
@@ -609,9 +677,31 @@ class HydrationService:
         # through an alternate unmasked channel to make the drill pass.
         if (asset.sensitivity_tags or {}).get(column):
             raise ValueError("敏感关联键不能用于跨连接水合，请使用受控的非敏感关联键")
+        
         quoted = self._quoted(column, self._quote(asset))
+        
+        # 获取连接类型，构建对应的查询
+        connection = self.conn_svc._must_get(asset.connection_id) if asset.connection_id else None
+        is_neo4j = connection and connection.type == "neo4j"
+        label = (asset.locator or {}).get("table", "") if is_neo4j else ""
+        
+        if is_neo4j:
+            # Neo4j: MATCH (n:`Label`) WHERE n.`col` IS NOT NULL RETURN n.`col` AS key, count(n) AS cnt GROUP BY key
+            key_cypher = (
+                f"MATCH (n:`{label}`) "
+                f"WHERE n.`{column}` IS NOT NULL "
+                f"RETURN n.`{column}` AS key, count(n) AS cnt"
+            )
+            key_sql = None
+        else:
+            # SQL: SELECT col, COUNT(*) FROM table WHERE col IS NOT NULL GROUP BY col
+            key_sql = f"SELECT {quoted}, COUNT(*) FROM <asset> WHERE {quoted} IS NOT NULL GROUP BY {quoted}"
+            key_cypher = None
+        
         result = self.exec_svc.execute(ExecuteRequest(
-            asset_id=asset.id, sql=f"SELECT {quoted}, COUNT(*) FROM <asset> WHERE {quoted} IS NOT NULL GROUP BY {quoted}",
+            asset_id=asset.id,
+            sql=key_sql,
+            cypher=key_cypher,
             params={}, purpose="hydrate.cross_connection_keys", bypass_cache=True,
         ))
         # Grouped counts implement equality JOIN multiplicity without loading

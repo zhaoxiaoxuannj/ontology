@@ -47,7 +47,8 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ExecuteRequest:
     asset_id: str
-    sql: str
+    sql: str | None = None
+    cypher: str | None = None
     params: dict = field(default_factory=dict)
     purpose: str = ""
     timeout_ms: int = 5000
@@ -57,9 +58,13 @@ class ExecuteRequest:
         # Internal joins need original keys; their public projection is redacted after
         # association. API schemas do not expose an option to disable redaction.
     additional_asset_ids: list[str] | None = None
-        # 当 SQL 涉及跨 Asset JOIN 时声明额外允许的 Asset；用作白名单合并。
+        # 当 SQL/Cypher 涉及跨 Asset JOIN 时声明额外允许的 Asset；用作白名单合并。
         # 主 asset_id 用于审计归因 + 缓存键 + connection 选择。
         # 这些 Asset 必须与主 asset_id 同一个 connection。
+    
+    def __post_init__(self):
+        if not self.sql and not self.cypher:
+            raise ValueError("ExecuteRequest 必须提供 sql 或 cypher 其中之一")
 
 
 class ExecuteBlocked(RuntimeError):
@@ -385,10 +390,46 @@ class ExecuteService:
 
     # [1] + [2] 编译 + AST
     def _compile(self, req: ExecuteRequest, asset: Asset, connection: Connection) -> tuple[str, sql_introspect.IntrospectResult]:
+        # 根据连接类型选择使用 SQL 还是 Cypher
+        if connection.type == "neo4j":
+            # Neo4j 图数据库：使用 Cypher 查询
+            if not req.cypher:
+                raise ExecuteBlocked("cypher_required", "Neo4j 连接必须提供 cypher 参数")
+            
+            # 1) Locator 改写（Cypher 模板中的 <asset> → Label）
+            compiled_cypher = self._rewrite_locator(req.cypher, asset, connection)
+            
+            # 2) Cypher AST 安全审查
+            from app.services.data_plane import cypher_introspect
+            review = cypher_introspect.review_cypher(
+                compiled_cypher,
+                allow_write=(connection.writable and req.purpose in self.ALLOWED_WRITE_PURPOSES),
+                max_path_length=10,
+            )
+            
+            if not review.ok:
+                raise ExecuteBlocked(review.reason or "cypher_review_failed", f"Cypher 安全审查未通过: {review.reason}")
+            
+            # 返回模拟的 SQL IntrospectResult（用于后续流程兼容）
+            intro = sql_introspect.IntrospectResult(
+                ok=True,
+                tables=[],  # Cypher 不使用表引用
+                placeholders=cypher_introspect.extract_placeholders(compiled_cypher),
+                statement_type="select" if review.is_read_only else "write",
+                is_select=review.is_read_only,
+                is_dml=review.is_write,
+                is_ddl=False,
+            )
+            return compiled_cypher, intro
+        
+        # 传统关系型数据库：使用 SQL 查询
+        if not req.sql:
+            raise ExecuteBlocked("sql_required", "关系型数据库连接必须提供 sql 参数")
+        
         # 1) Locator 改写
         compiled_sql = self._rewrite_locator(req.sql, asset, connection)
-
-        # 2) AST
+        
+        # 2) SQL AST 安全审查
         intro = sql_introspect.introspect(compiled_sql, dialect=connection.type)
         if not intro.ok:
             raise ExecuteBlocked(intro.reason or "ast_failed", "SQL 安全审查未通过")
@@ -415,13 +456,21 @@ class ExecuteService:
                 raise ExecuteBlocked("not_whitelisted", f"表 {t} 不在 Asset 白名单中")
         return compiled_sql, intro
 
-    def _rewrite_locator(self, sql: str, asset: Asset, connection: Connection) -> str:
+    def _rewrite_locator(self, query: str, asset: Asset, connection: Connection) -> str:
+        """将 SQL/Cypher 模板中的 <asset> 占位符替换为实际的表名/Label。
+        
+        - 关系型数据库：SQL 中的 <asset> → `table_name`
+        - Neo4j：Cypher 中的 <asset> → `Label`（带反引号）
+        """
         connector = ConnectorRegistry.get(connection.type) if connection else None
         quote = connector.quote_identifier() if connector else "`"
+        
         if asset.kind == "table":
             table = (asset.locator or {}).get("table", "")
             qualified = f"{quote}{table}{quote}"
-            return sql.replace("<asset>", qualified)
+            # 直接替换 <asset> 占位符
+            return query.replace("<asset>", qualified)
+        
         if asset.kind == "sql_view":
             base_id = (asset.locator or {}).get("base_asset_id")
             base = self.assets.get_by_id(base_id) if base_id else None
@@ -430,11 +479,13 @@ class ExecuteService:
                 qualified = f"{quote}{table}{quote}"
                 view_sql = (asset.locator or {}).get("sql", "").replace("{{base}}", qualified)
                 alias = "_asset" if connection and connection.type == "oracle" else "AS _asset"
-                return sql.replace("{{base}}", qualified).replace("<asset>", f"({view_sql}) {alias}")
-            return sql
+                return query.replace("{{base}}", qualified).replace("<asset>", f"({view_sql}) {alias}")
+            return query
+        
         if asset.kind == "document":
             raise ExecuteBlocked("document_not_executable", "document 资产不能通过 /execute 执行")
-        return sql
+        
+        return query
 
     def _whitelist_tables(self, asset: Asset) -> set[str]:
         names: set[str] = set()

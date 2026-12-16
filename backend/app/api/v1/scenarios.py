@@ -92,29 +92,71 @@ def delete_scenario(
     sc = db.get(ScenarioDict, scenario_id)
     if not sc:
         raise HTTPException(status_code=404, detail="场景不存在")
-    owned = db.query(OntologyEntity).filter_by(ontology_id=sc.id).count()
-    versions = db.query(OntologyVersion).filter_by(ontology_id=sc.id).count()
-    if owned or versions:
-        raise HTTPException(409, detail={"message": "本体仍包含对象或历史版本，不能删除", "entities": owned, "versions": versions})
-    # 引用检查：是否仍被本体对象引用
+    
+    # 引用检查：是否仍被其他本体的对象引用
     referenced = [
         e.name_cn
         for e in db.query(OntologyEntity).all()
-        if sc.code in (e.scenario_codes or [])
+        if sc.code in (e.scenario_codes or []) and e.ontology_id != sc.id
     ]
     if referenced:
         preview = "、".join(referenced[:5])
         more = f" 等 {len(referenced)} 个对象" if len(referenced) > 5 else ""
         raise HTTPException(
             status_code=400,
-            detail=f"场景仍被对象引用（{preview}{more}），请先解除引用后再删除",
+            detail=f"场景仍被其他本体的对象引用（{preview}{more}），请先解除引用后再删除",
         )
+    
+    # 统计将被删除的数据（用于审计日志）
+    entity_count = db.query(OntologyEntity).filter_by(ontology_id=sc.id).count()
+    version_count = db.query(OntologyVersion).filter_by(ontology_id=sc.id).count()
+    
     write_audit(
         db, user_id=user.id, user_name=user.name,
         action="delete", target_type="scenario", target_id=sc.id, target_name=sc.name,
+        snapshot_before={"entities": entity_count, "versions": version_count},
     )
-    db.query(OntologySharedRef).filter((OntologySharedRef.source_ontology_id == sc.id) | (OntologySharedRef.target_ontology_id == sc.id)).delete(synchronize_session=False)
+    
+    # 级联删除：按依赖顺序清理
+    # 1. 删除共享引用
+    db.query(OntologySharedRef).filter(
+        (OntologySharedRef.source_ontology_id == sc.id) | 
+        (OntologySharedRef.target_ontology_id == sc.id)
+    ).delete(synchronize_session=False)
+    
+    # 2. 删除分组信息
     db.query(OntologyGroup).filter_by(ontology_id=sc.id).delete()
+    
+    # 3. 删除共享属性
     db.query(SharedAttribute).filter_by(ontology_id=sc.id).delete()
+    
+    # 4. 删除所有历史版本（包括版本关联的实体快照）
+    from app.models.version import OntologyVersionEntity, OntologyVersionRelation
+    db.query(OntologyVersionEntity).filter(
+        OntologyVersionEntity.version_id.in_(
+            db.query(OntologyVersion.id).filter_by(ontology_id=sc.id)
+        )
+    ).delete(synchronize_session=False)
+    db.query(OntologyVersionRelation).filter(
+        OntologyVersionRelation.version_id.in_(
+            db.query(OntologyVersion.id).filter_by(ontology_id=sc.id)
+        )
+    ).delete(synchronize_session=False)
+    db.query(OntologyVersion).filter_by(ontology_id=sc.id).delete()
+    
+    # 5. 删除本体内的所有实体和关系
+    from app.models import EntityRelation, EntityAttribute
+    entity_ids = [e.id for e in db.query(OntologyEntity).filter_by(ontology_id=sc.id).all()]
+    if entity_ids:
+        db.query(EntityRelation).filter(
+            (EntityRelation.from_entity_id.in_(entity_ids)) |
+            (EntityRelation.to_entity_id.in_(entity_ids))
+        ).delete(synchronize_session=False)
+        db.query(EntityAttribute).filter(
+            EntityAttribute.entity_id.in_(entity_ids)
+        ).delete(synchronize_session=False)
+    db.query(OntologyEntity).filter_by(ontology_id=sc.id).delete()
+    
+    # 6. 最后删除本体本身
     db.delete(sc)
     db.commit()

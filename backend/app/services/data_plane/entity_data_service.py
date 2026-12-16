@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from typing import Any
 
@@ -277,6 +278,14 @@ class EntityDataService:
         connection = self.db.get(Connection, asset.connection_id) if asset.connection_id else None
         if not connection:
             return {"error": "数据资产缺少有效连接"}
+        
+        # 识别 Neo4j 连接，使用 Cypher 查询
+        if connection.type == "neo4j":
+            return self._query_neo4j_data(
+                asset, binding, selected, field_map, filters, limit, offset, purpose, _unredacted
+            )
+        
+        # SQL 数据库查询逻辑
         quote = ConnectorRegistry.get(connection.type).quote_identifier()
         def quoted(name):
             return quote + name.replace(quote, quote + quote) + quote
@@ -509,3 +518,212 @@ class EntityDataService:
             "connection_id": a.connection_id,
             "description": a.description or "",
         } for a in assets]
+
+    def _query_neo4j_data(
+        self,
+        asset: Asset,
+        binding: ObjectBinding,
+        selected: list[str],
+        field_map: dict[str, str],
+        filters: dict | None,
+        limit: int,
+        offset: int,
+        purpose: str,
+        _unredacted: bool,
+    ) -> dict:
+        """为 Neo4j 资产生成并执行 Cypher 查询。"""
+        # table_name 在 Neo4j 中是节点标签（Label）
+        label = self.get_table_name(asset)
+        if not label:
+            return {"error": f"Neo4j 资产 '{asset.name}' 未配置节点标签（locator.table 为空）"}
+        
+        # ✨ 检测是否启用向量语义搜索
+        # 使用 profile 字段存储向量索引配置（避免引入不存在的 config_json）
+        vector_config = (asset.profile or {}).get("vector_index")
+        semantic_query = (filters or {}).pop("_semantic_query", None) if filters else None
+        
+        if vector_config and semantic_query:
+            return self._query_neo4j_with_vector(
+                asset, binding, selected, field_map, filters or {}, 
+                limit, offset, purpose, vector_config, semantic_query, _unredacted
+            )
+        
+        # 原有精确匹配逻辑...
+        
+        # 构造 RETURN 子句：使用 field_mappings 中的 transform 或 n.property 格式
+        return_parts = []
+        for attr_name in selected:
+            phys_col = field_map.get(attr_name)
+            if not phys_col:
+                continue
+            # 检查是否有 transform，如果有则使用 transform，否则使用 n.property
+            transform_expr = None
+            for fm in binding.field_mappings or []:
+                if fm.get("attribute_id") and self._get_attr_name_by_id(fm["attribute_id"]) == attr_name:
+                    transform_expr = fm.get("transform")
+                    break
+            
+            if transform_expr:
+                # 使用 transform 表达式（如 n.name）
+                return_parts.append(f"{transform_expr} AS `{attr_name}`")
+            else:
+                # 默认使用 n.property 格式
+                return_parts.append(f"n.`{phys_col}` AS `{attr_name}`")
+        
+        if not return_parts:
+            return {"error": "没有可查询的已映射属性"}
+        
+        # 构造 MATCH 子句
+        cypher = f"MATCH (n:`{label}`)"
+        
+        # 构造 WHERE 子句
+        where_parts = []
+        params = {}
+        
+        # 处理 filters
+        for i, (attr_name, value) in enumerate((filters or {}).items()):
+            phys_col = field_map.get(attr_name)
+            if not phys_col:
+                continue
+            param_key = f"p{i}"
+            # 检查是否有 transform
+            transform_expr = None
+            for fm in binding.field_mappings or []:
+                if fm.get("attribute_id") and self._get_attr_name_by_id(fm["attribute_id"]) == attr_name:
+                    transform_expr = fm.get("transform")
+                    break
+            
+            if transform_expr:
+                where_parts.append(f"{transform_expr} = ${param_key}")
+            else:
+                where_parts.append(f"n.`{phys_col}` = ${param_key}")
+            params[param_key] = value
+        
+        # 添加 binding 的 filter_expr（直接作为 WHERE 条件）
+        if binding.filter_expr:
+            where_parts.append(f"({binding.filter_expr})")
+        
+        if where_parts:
+            cypher += " WHERE " + " AND ".join(where_parts)
+        
+        # 添加 RETURN 子句
+        cypher += " RETURN " + ", ".join(return_parts)
+        
+        # 添加 LIMIT/OFFSET
+        cypher += f" SKIP {offset} LIMIT {limit}"
+        
+        try:
+            exec_result = self._exec_svc.execute(ExecuteRequest(
+                asset_id=asset.id,
+                cypher=cypher,
+                params=params,
+                purpose=purpose,
+                bypass_cache=_unredacted,
+                apply_sensitivity=not _unredacted,
+            ))
+            return {
+                "columns": selected,
+                "rows": exec_result.rows,
+                "rowCount": exec_result.rows_returned,
+            }
+        except ExecuteBlocked as e:
+            return {"error": f"Cypher 查询被拒绝：{e.detail or e.reason}"}
+        except LookupError as e:
+            return {"error": str(e)}
+        except Exception as e:
+            logger.warning("Neo4j entity data query failed: %s", e)
+            return {"error": f"Cypher 查询执行失败：{e}"}
+    
+    def _get_attr_name_by_id(self, attr_id: str) -> str | None:
+        """根据属性 ID 获取属性名。"""
+        attr = self.db.get(EntityAttribute, attr_id)
+        return attr.name if attr else None
+    
+    def _query_neo4j_with_vector(
+        self,
+        asset: Asset,
+        binding: ObjectBinding,
+        selected: list[str],
+        field_map: dict[str, str],
+        filters: dict,
+        limit: int,
+        offset: int,
+        purpose: str,
+        vector_config: dict,
+        semantic_query: str,
+        _unredacted: bool,
+    ) -> dict:
+        """使用 Neo4jSmartRetriever 进行两阶段智能检索。"""
+        try:
+            from app.services.neo4j_retriever import Neo4jSmartRetriever
+            from neo4j_graphrag.embeddings.openai import OpenAIEmbeddings
+            
+            # 获取连接信息
+            connection = self.db.get(Connection, asset.connection_id)
+            if not connection:
+                return {"error": "数据资产缺少有效连接"}
+            
+            # 初始化 Embedding 模型
+            embedder = OpenAIEmbeddings(
+                model=os.getenv("EMBEDDING_MODEL", "text-embedding-ada-002"),
+                api_key=os.getenv("OPENAI_API_KEY"),
+                base_url=os.getenv("EMBEDDING_BASE_URL")
+            )
+            
+            # 创建驱动（复用现有连接逻辑）
+            from neo4j import GraphDatabase
+            driver = GraphDatabase.driver(
+                connection.uri or f"bolt://{connection.host}:{connection.port}",
+                auth=(connection.username, connection.password)
+            )
+            
+            # 初始化智能检索器
+            index_name = vector_config.get("index_name", f"{asset.name.lower()}_embeddings")
+            retriever = Neo4jSmartRetriever(
+                driver=driver,
+                embedder=embedder,
+                index_name=index_name
+            )
+            
+            try:
+                # 执行两阶段检索
+                result = retriever.execute_retrieval(
+                    query_text=semantic_query,
+                    filters=filters,
+                    top_k=limit
+                )
+                
+                if not result['success']:
+                    return {"error": result.get('error', '检索失败')}
+                
+                # 转换为标准格式
+                rows = []
+                for item in result['results']:
+                    row = []
+                    for attr in selected:
+                        phys_col = field_map.get(attr)
+                        value = item['properties'].get(phys_col) if phys_col else None
+                        row.append(value)
+                    rows.append(row)
+                
+                return {
+                    "columns": selected,
+                    "rows": rows,
+                    "rowCount": len(rows),
+                    "_search_type": "vector_semantic_smart",
+                    "_stage1_info": {
+                        "dominant_type": result['stage1'].get('dominant_type'),
+                        "candidate_count": result['stage1'].get('total_count', 0)
+                    },
+                    "_stage2_strategy": result['stage2'].get('strategy')
+                }
+            
+            finally:
+                retriever.close()
+        
+        except ImportError as e:
+            logger.warning("neo4j_graphrag 未安装: %s", e)
+            return {"error": "请安装 neo4j-graphrag: pip install neo4j-graphrag"}
+        except Exception as e:
+            logger.warning("Neo4j smart retrieval failed: %s", e, exc_info=True)
+            return {"error": f"向量查询失败：{e}"}

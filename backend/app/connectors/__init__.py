@@ -70,16 +70,12 @@ from app.connectors.postgresql import PostgreSQLConnector  # noqa: F401,E402
 from app.connectors.s3 import S3Connector  # noqa: F401,E402
 from app.connectors.sqlserver import SQLServerConnector  # noqa: F401,E402
 from app.connectors.sqlite import SQLiteConnector  # noqa: F401,E402
-from app.connectors.ssh import SSHConnector  # noqa: F401,E402
-
 # 手动注册 — DB connector 内部用 @ConnectorRegistry.register 装饰器
 ConnectorRegistry._by_kt[("object_storage", "s3")] = S3Connector
 ConnectorRegistry._by_kt[("file_transfer", "ftp")] = FTPConnector
 ConnectorRegistry._by_kt[("file_transfer", "sftp")] = SFTPConnector
 ConnectorRegistry._by_kt[("message_queue", "kafka")] = KafkaConnector
 ConnectorRegistry._by_kt[("api", "rest")] = _HTTPApiConn
-ConnectorRegistry._by_kt[("remote_access", "ssh")] = SSHConnector
-
 __all__ = [
     "ConnectorRegistry",
     "BaseConnector",

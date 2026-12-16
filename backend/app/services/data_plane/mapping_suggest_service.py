@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.asset import Asset
+from app.models.connection import Connection
 from app.models.entity import EntityAttribute, OntologyEntity
 from app.models.object_binding import ObjectBinding
 
@@ -355,6 +356,10 @@ class MappingSuggestService:
         if not schema:
             raise ValueError("Asset 无 schema_snapshot，请先同步 schema")
 
+        # 识别连接类型以区分 SQL 和 Neo4j
+        connection = self.db.get(Connection, asset.connection_id) if asset.connection_id else None
+        is_neo4j = connection and connection.type == "neo4j"
+
         # 1. 启发式打分
         attrs = list(ot.attributes)
         results: list[dict] = []
@@ -376,6 +381,8 @@ class MappingSuggestService:
                     "tier": _tier(s),
                     "reason": r,
                     "source": "heuristic",
+                    # Neo4j 资产添加 cypher_hint
+                    **( {"cypher_hint": f"n.{c['name']}"} if is_neo4j else {} ),
                 }
                 for s, r, c in scored[:top_k]
             ]

@@ -133,6 +133,21 @@
         <template v-if="form.category === 'database' && form.type === 'sqlite'">
           <a-form-item :label="text('SQLite 文件绝对路径 *')"><a-input v-model:value="form.database" placeholder="/absolute/path/source.db" /></a-form-item>
         </template>
+        <template v-else-if="form.category === 'database' && form.type === 'neo4j'">
+          <a-form-item :label="text('Neo4j URI *')">
+            <a-input v-model:value="paramStr.uri" placeholder="bolt://localhost:7687 或 neo4j://host:7687" />
+            <span class="cp-hint">{{ text("必须以 bolt://、bolt+s://、neo4j:// 或 neo4j+s:// 开头") }}</span>
+          </a-form-item>
+          <a-form-item :label="text('数据库名')">
+            <a-input v-model:value="form.database" placeholder="neo4j" />
+            <span class="cp-hint">{{ text("留空则使用默认数据库") }}</span>
+          </a-form-item>
+          <a-row :gutter="12">
+            <a-col :span="12"><a-form-item :label="text('用户名 *')"><a-input v-model:value="form.username" /></a-form-item></a-col>
+            <a-col :span="12"><a-form-item :label="modal.editingId ? text('密码（留空不改）') : text('密码 *')">
+              <a-input-password v-model:value="form.password" /></a-form-item></a-col>
+          </a-row>
+        </template>
         <template v-else-if="form.category === 'database'">
           <a-row :gutter="12">
             <a-col :span="16">
@@ -615,7 +630,7 @@ async function save() {
     if (modal.editingId) {
       const payload: Record<string, unknown> = {
         host: form.host, port: form.port, database: form.database,
-        params: form.type === 'sqlite' ? { database: form.database } : buildParams(),
+        params: form.type === 'sqlite' ? { database: form.database } : form.type === 'neo4j' ? buildParams() : buildParams(),
         pool_size: form.pool_size, rate_limit_qps: form.rate_limit_qps,
         writable: form.writable, description: form.description,
       }
@@ -633,7 +648,7 @@ async function save() {
       const payload: Record<string, unknown> = {
         name: form.name.trim(), category: form.category, type: form.type,
         host: form.host || '', port: form.port || 0,
-        database: form.database, params: form.type === 'sqlite' ? { database: form.database } : buildParams(),
+        database: form.database, params: form.type === 'sqlite' ? { database: form.database } : form.type === 'neo4j' ? buildParams() : buildParams(),
         pool_size: form.pool_size, rate_limit_qps: form.rate_limit_qps,
         writable: form.writable, description: form.description,
       }
@@ -868,6 +883,7 @@ function typeColor(t: string) {
 function endpointBrief(c: Connection) {
   const p = (c.params || {}) as Record<string, any>
   if (c.type === 'sqlite') return p.database || c.database || '—'
+  if (c.type === 'neo4j') return p.uri || `${c.host}:${c.port}`
   if (c.category === 'database') return `${c.host}:${c.port}/${c.database || '-'}`
   if (c.category === 'object_storage') return `${p.endpoint || 'aws'}/${p.bucket || '-'}`
   if (c.category === 'file_transfer') return `${c.type}://${p.host || ''}:${p.port || ''}${p.root_path || ''}`

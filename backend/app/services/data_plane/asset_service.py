@@ -69,8 +69,34 @@ class AssetService:
                     "database": conn.database if conn else None,
                     "tables": [],
                 }
+            
+            # 获取 columns，如果 schema_snapshot 为空且是 Neo4j 资产，尝试实时同步
             columns = []
-            for col in (a.schema_snapshot or []):
+            schema = a.schema_snapshot
+            
+            if not schema and a.kind == "table" and a.connection_id:
+                try:
+                    asset_conn = self.conn_svc._must_get(a.connection_id)
+                    if asset_conn.type == "neo4j":
+                        # Neo4j 资产 schema 为空时，尝试实时同步
+                        from app.connectors import ConnectorRegistry
+                        connector = ConnectorRegistry.get(asset_conn.type)
+                        with self.conn_svc.with_conn(a.connection_id) as raw:
+                            label = (a.locator or {}).get("table", "")
+                            schema = connector.get_table_schema(raw, label, asset_conn.database or "")
+                        
+                        # 如果成功获取到 schema，更新资产记录
+                        if schema:
+                            a.schema_snapshot = schema
+                            a.schema_synced_at = datetime.utcnow()
+                            self.repo.commit()
+                except Exception as e:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.warning(f"Auto sync Neo4j schema failed for asset {a.id}: {e}")
+                    schema = []
+            
+            for col in (schema or []):
                 columns.append({
                     "name": col.get("name", ""),
                     "type": col.get("type", ""),
@@ -194,10 +220,23 @@ class AssetService:
                 raise ValueError("连接已禁用")
             connector = ConnectorRegistry.get(connection.type)
             with self.conn_svc.with_conn(connection_id) as raw:
-                schema = connector.get_table_schema(raw, locator["table"], locator.get("database") or connection.database)
-            if not schema:
-                raise ValueError("源表不存在或没有可读取的字段")
-            asset.schema_snapshot = schema
+                # Neo4j 图数据库：schema 验证可选，允许空 schema 注册
+                if connection.type == "neo4j":
+                    try:
+                        schema = connector.get_table_schema(raw, locator["table"], locator.get("database") or connection.database)
+                        asset.schema_snapshot = schema if schema else None
+                    except Exception as e:
+                        # Neo4j schema 获取失败不阻断注册，记录警告
+                        import logging
+                        logger = logging.getLogger(__name__)
+                        logger.warning(f"Neo4j asset schema validation skipped: {e}")
+                        asset.schema_snapshot = None
+                else:
+                    # 传统关系型数据库：必须验证 schema
+                    schema = connector.get_table_schema(raw, locator["table"], locator.get("database") or connection.database)
+                    if not schema:
+                        raise ValueError("源表不存在或没有可读取的字段")
+                    asset.schema_snapshot = schema
             asset.schema_synced_at = datetime.utcnow()
             asset.primary_key = [column["name"] for column in schema if column.get("is_pk")]
         elif kind == "sql_view":
@@ -397,6 +436,13 @@ class AssetService:
         asset = self._must_get(asset_id)
         if asset.kind not in ("table", "sql_view"):
             raise ValueError("仅 table / sql_view 资产支持 profile")
+        
+        # 检查连接类型，Neo4j 使用 Cypher 语法
+        connection = self.conn_svc._must_get(asset.connection_id)
+        if connection.type == "neo4j":
+            return self._profile_neo4j(asset, connection)
+        
+        # 传统关系型数据库：使用 SQL 语法（原有逻辑）
         exec_svc = ExecuteService(self.db)
         # 行数
         r = exec_svc.execute(ExecuteRequest(
@@ -429,6 +475,62 @@ class AssetService:
         self.repo.refresh(asset)
         self.bus.emit("asset.profile.completed", {"asset_id": asset.id, "row_count": row_count})
         return profile
+    
+    def _profile_neo4j(self, asset: Asset, connection: Connection) -> dict:
+        """Neo4j 资产的 Profile：使用 Cypher 语法统计。"""
+        from app.connectors import ConnectorRegistry
+        
+        connector = ConnectorRegistry.get(connection.type)
+        label = (asset.locator or {}).get("table", "")
+        
+        with self.conn_svc.with_conn(connection.id) as raw:
+            # 1. 行数统计：MATCH (n:`Label`) RETURN count(n) AS n
+            count_query = f"MATCH (n:`{label}`) RETURN count(n) AS n"
+            try:
+                count_result = connector.execute_sql(raw, count_query)
+                row_count = int(count_result["rows"][0][0]) if count_result.get("rows") else 0
+            except Exception as e:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Neo4j profile count failed: {e}")
+                row_count = 0
+            
+            # 2. 列空值率：采样前 8 个属性
+            null_ratios: dict[str, float] = {}
+            schema = asset.schema_snapshot or []
+            
+            for col in schema[:8]:
+                cname = col.get("name")
+                if not cname:
+                    continue
+                
+                try:
+                    # Cypher: MATCH (n:`Label`) WHERE n.{prop} IS NULL RETURN count(n) AS nn
+                    null_query = f"""
+                    MATCH (n:`{label}`)
+                    WHERE n.`{cname}` IS NULL
+                    RETURN count(n) AS nn
+                    """
+                    null_result = connector.execute_sql(raw, null_query)
+                    nulls = int(null_result["rows"][0][0] or 0) if null_result.get("rows") else 0
+                    null_ratios[cname] = (nulls / row_count) if row_count else 0
+                except Exception as e:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.warning(f"Neo4j profile null_ratio for '{cname}' failed: {e}")
+                    null_ratios[cname] = 0.0
+        
+        profile = {
+            "row_count": row_count,
+            "null_ratio": null_ratios,
+            "sampled_at": datetime.utcnow().isoformat(),
+        }
+        
+        asset.profile = profile
+        self.repo.commit()
+        self.repo.refresh(asset)
+        self.bus.emit("asset.profile.completed", {"asset_id": asset.id, "row_count": row_count})
+        return profile
 
     def preview(self, asset_id: str, limit: int = 20) -> dict:
         from app.services.data_plane.execute_service import ExecuteRequest, ExecuteService
@@ -447,7 +549,14 @@ class AssetService:
                     "error": str(exc) if isinstance(exc, ValueError) else type(exc).__name__}}
                 self.db.commit()
                 raise
+        
         connection = self.conn_svc._must_get(asset.connection_id)
+        
+        # Neo4j 使用 Cypher 语法预览
+        if connection.type == "neo4j" and asset.kind == "table":
+            return self._preview_neo4j(asset, connection, limit)
+        
+        # 传统关系型数据库：使用 SQL 语法（原有逻辑）
         alias = "_preview" if connection.type == "oracle" else "AS _preview"
         table_expr = f"({(asset.locator or {}).get('sql')}) {alias}" if asset.kind == "sql_view" else "<asset>"
         sql = f"SELECT * FROM {table_expr}"
@@ -464,6 +573,76 @@ class AssetService:
             bypass_cache=True,
         ))
         return {"columns": r.columns, "rows": r.rows, "rows_returned": r.rows_returned}
+    
+    def _preview_neo4j(self, asset: Asset, connection: Connection, limit: int = 20) -> dict:
+        """Neo4j 资产的 Preview：使用 Cypher 语法预览节点数据。"""
+        from app.connectors import ConnectorRegistry
+        
+        connector = ConnectorRegistry.get(connection.type)
+        label = (asset.locator or {}).get("table", "")
+        safe_limit = max(1, min(int(limit), 200))
+        
+        with self.conn_svc.with_conn(connection.id) as raw:
+            # Cypher: MATCH (n:`Label`) RETURN n LIMIT {limit}
+            preview_query = f"MATCH (n:`{label}`) RETURN n LIMIT {safe_limit}"
+            try:
+                result = connector.execute_sql(raw, preview_query)
+                columns = result.get("columns") or []
+                rows = result.get("rows") or []
+                
+                # Neo4j 返回的是节点对象，需要提取属性
+                if columns and rows:
+                    # 第一列通常是 'n'（节点），需要展开为属性列
+                    if columns[0] == "n" and rows:
+                        # 从第一个节点提取所有属性键作为列名
+                        first_node = rows[0][0] if rows[0] else None
+                        if first_node is not None:
+                            # Neo4j Node 对象有 _properties 属性或可以直接 dict()
+                            try:
+                                # 尝试将 Node 对象转换为 dict
+                                if hasattr(first_node, '_properties'):
+                                    node_dict = dict(first_node._properties)
+                                elif hasattr(first_node, 'items'):
+                                    node_dict = dict(first_node)
+                                else:
+                                    node_dict = {}
+                                
+                                if node_dict:
+                                    prop_columns = list(node_dict.keys())
+                                    # 将节点对象转换为属性值列表
+                                    prop_rows = []
+                                    for row in rows:
+                                        node = row[0] if row else None
+                                        if node is not None:
+                                            try:
+                                                if hasattr(node, '_properties'):
+                                                    nd = dict(node._properties)
+                                                elif hasattr(node, 'items'):
+                                                    nd = dict(node)
+                                                else:
+                                                    nd = {}
+                                                prop_rows.append([nd.get(col) for col in prop_columns])
+                                            except Exception:
+                                                prop_rows.append([])
+                                        else:
+                                            prop_rows.append([])
+                                    columns = prop_columns
+                                    rows = prop_rows
+                            except Exception as e:
+                                import logging
+                                logger = logging.getLogger(__name__)
+                                logger.warning(f"Neo4j node extraction failed: {e}")
+                
+                return {
+                    "columns": columns,
+                    "rows": rows,
+                    "rows_returned": len(rows),
+                }
+            except Exception as e:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Neo4j preview failed: {e}")
+                raise ValueError(f"Neo4j 预览失败: {e}") from e
 
     # ── 5 种 document 注册 ──────────────────────────────
     def register_document_file(self, *, file_bytes: bytes, filename: str,

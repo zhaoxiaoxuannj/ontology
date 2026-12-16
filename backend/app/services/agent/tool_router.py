@@ -33,6 +33,7 @@ class ToolRouter:
             "analyze_assets_for_ontology": self._tool_analyze_assets_for_ontology,
             # Tier 1: 数据查询（重构）
             "ontology_query_instances": self._tool_query_instances,
+            "ontology_semantic_search": self._tool_semantic_search,
             "ontology_get_attr_mapping": self._tool_get_attr_mapping,
             "ontology_complex_sql": self._tool_complex_sql,
             # Tier 2: 逻辑/动作调用
@@ -156,6 +157,49 @@ class ToolRouter:
         result["entity"] = entity_name
         result["entity_cn"] = entity.name_cn
         return result, f"通过本体 {entity.name_cn} 查询到 {result.get('rowCount', 0)} 条记录", result.get("rowCount", 0)
+
+    def _tool_semantic_search(self, args: dict) -> tuple[Any, str, int]:
+        """通过自然语言进行语义搜索（使用 Neo4j 向量索引）"""
+        entity_name = str(args.get("entity_name", "")).strip()
+        query = str(args.get("query", "")).strip()
+        filters = args.get("filters") or {}
+        top_k = min(int(args.get("top_k", 10)), 50)
+        min_score = float(args.get("min_score", 0.7))
+        
+        if not query:
+            return {"error": "需要提供自然语言查询描述"}, "参数不完整", 0
+        
+        # 查找实体
+        entity = self.db.query(OntologyEntity).filter(OntologyEntity.name == entity_name).first()
+        if not entity:
+            return {"error": f"本体中不存在实体 '{entity_name}'"}, "实体不存在", 0
+        
+        # 将语义查询注入 filters
+        filters_with_semantic = {
+            **filters,
+            "_semantic_query": query,
+        }
+        
+        valid_attrs = {a.name for a in entity.attributes}
+        svc = EntityDataService(self.db)
+        result = svc.query_entity_data(
+            entity.id,
+            filters=filters_with_semantic,
+            limit=top_k,
+            purpose="agent.semantic_search",
+            valid_attrs=valid_attrs,
+        )
+        
+        if "error" in result:
+            return result, f"语义搜索失败: {result['error']}", 0
+        
+        result["entity"] = entity_name
+        result["entity_cn"] = entity.name_cn
+        result["search_type"] = "vector_semantic"
+        
+        row_count = result.get("rowCount", 0)
+        summary = f"通过语义搜索找到 {row_count} 个相关实例（相似度 >= {min_score}）"
+        return result, summary, row_count
 
     def _tool_execute_action(self, args: dict) -> tuple[Any, str, int]:
         action_name = str(args.get("action_name", "")).strip()

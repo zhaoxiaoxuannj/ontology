@@ -292,3 +292,7 @@ echo "========================================"
 echo
 echo "Logs: backend.log / frontend.log / code-server.log"
 echo "Stop: ./stop.sh"
+#前端启动,在项目路径下即可
+#npm --prefix frontend run dev -- --host 127.0.0.1 --strictPort
+#后端启动,在backend目录下
+#python -m uvicorn app.main:app --host 127.0.0.1 --port 8001

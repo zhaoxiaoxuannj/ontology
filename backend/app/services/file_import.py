@@ -723,26 +723,30 @@ def preview_owl_ontology(content: bytes, fmt: str, namespace: str = "") -> dict:
         domains = list(g.objects(prop, RDFS.domain))
         if not domains:
             continue
-        obj = by_uri.get(str(domains[0]))
-        if not obj:
-            continue
         prop_name = _local_name(str(prop))
-        if any(p["name"] == prop_name for p in obj["properties"]):
-            continue
         ranges = list(g.objects(prop, RDFS.range))
         attr_type = _XSD_TYPE_MAP.get(str(ranges[0]), "string") if ranges else "string"
         labels = list(g.objects(prop, RDFS.label))
-        obj["properties"].append({
-            "name": prop_name,
-            "display_name": str(labels[0]) if labels else prop_name,
-            "type": attr_type,
-            "raw_type": str(ranges[0]) if ranges else "string",
-            "required": False,
-            "description": str(labels[0]) if labels else prop_name,
-            "source_table": None,
-            "source_field": prop_name,
-        })
-        property_count += 1
+        
+        # 遍历所有 domain，将属性挂到每个对应的对象上
+        for domain_uri in domains:
+            obj = by_uri.get(str(domain_uri))
+            if not obj:
+                continue
+            # 避免重复添加同名属性
+            if any(p["name"] == prop_name for p in obj["properties"]):
+                continue
+            obj["properties"].append({
+                "name": prop_name,
+                "display_name": str(labels[0]) if labels else prop_name,
+                "type": attr_type,
+                "raw_type": str(ranges[0]) if ranges else "string",
+                "required": False,
+                "description": str(labels[0]) if labels else prop_name,
+                "source_table": None,
+                "source_field": prop_name,
+            })
+            property_count += 1
 
     # ── 关系：subClassOf（父子）+ ObjectProperty（业务关系）──
     relations: list[dict] = []

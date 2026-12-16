@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.asset import Asset
+from app.models.connection import Connection
 from app.models.entity import EntityAttribute, OntologyEntity
 from app.models.quality_rule import QualityRule, HealthStatus
 from app.models.object_binding import ObjectBinding
@@ -196,6 +197,11 @@ class ObjectBindingService:
             for other in self.repo.list(object_type_id=object_type_id, status="active")
             if not (other.asset_id == asset.id and other.role == role)
             for fm in (other.field_mappings or [])}
+        
+        # 识别连接类型以区分 SQL 和 Neo4j
+        connection = self.db.get(Connection, asset.connection_id) if asset.connection_id else None
+        is_neo4j = connection and connection.type == "neo4j"
+        
         for mapping in mappings or []:
             aid, col = mapping.get("attribute_id"), mapping.get("source_column")
             if aid not in attrs:
@@ -208,11 +214,19 @@ class ObjectBindingService:
             if not col or (columns and col not in columns):
                 raise ValueError(f"源字段不存在: {col}")
             if mapping.get("transform"):
-                from app.services.data_plane.mapping_transform import validate_transform
-                validate_transform(mapping["transform"])
-                primary_columns = {c.get("name") for c in asset.schema_snapshot or [] if c.get("is_pk")}
-                if col == id_column or col in primary_columns:
-                    raise ValueError("主键字段禁止 transform，实例身份必须保持原值")
+                # Neo4j 资产使用 Cypher transform 验证
+                if is_neo4j:
+                    import re
+                    transform_expr = mapping["transform"]
+                    if not re.match(r'^[nr]\.\w+$', transform_expr):
+                        raise ValueError(f"Neo4j transform 语法不合法: {transform_expr}，仅支持 n.property 或 r.property 格式")
+                else:
+                    # SQL 资产使用原有 Function expression 验证
+                    from app.services.data_plane.mapping_transform import validate_transform
+                    validate_transform(mapping["transform"])
+                    primary_columns = {c.get("name") for c in asset.schema_snapshot or [] if c.get("is_pk")}
+                    if col == id_column or col in primary_columns:
+                        raise ValueError("主键字段禁止 transform，实例身份必须保持原值")
         if id_column and columns and id_column not in columns:
             raise ValueError(f"主键源字段不存在: {id_column}")
 

@@ -16,11 +16,11 @@ from app.database import Base
 from app.utils.identifiers import gen_uuid
 
 # 五大类 + 一个本地上传（无 Connection）
-# database         | mysql/postgresql/oracle/sqlserver/hive/clickhouse
+# database         | mysql/postgresql/oracle/sqlserver/hive/clickhouse/neo4j
 # object_storage   | s3/oss/cos/obs/minio
 # file_transfer    | ftp/sftp/hdfs
 # message_queue    | kafka/pulsar/rocketmq/rabbitmq
-# api              | rest/graphql
+# api              | rest
 CATEGORY_DATABASE = "database"
 CATEGORY_OBJECT_STORAGE = "object_storage"
 CATEGORY_FILE_TRANSFER = "file_transfer"
@@ -36,11 +36,11 @@ class Connection(Base):
     category: Mapped[str] = mapped_column(String(30), nullable=False, default=CATEGORY_DATABASE)
         # 五大类，决定 type 取值范围与 params 的有效字段
     type: Mapped[str] = mapped_column(String(30), nullable=False)
-        # database: mysql | postgresql | oracle | sqlserver | hive | clickhouse
+        # database: mysql | postgresql | oracle | sqlserver | hive | clickhouse | neo4j
         # object_storage: s3 | oss | cos | obs | minio
         # file_transfer: ftp | sftp | hdfs
         # message_queue: kafka | pulsar | rocketmq | rabbitmq
-        # api: rest | graphql
+        # api: rest
 
     # ── DB 类专用字段（其它 category 留默认值）──
     host: Mapped[str] = mapped_column(String(200), nullable=False, default="")

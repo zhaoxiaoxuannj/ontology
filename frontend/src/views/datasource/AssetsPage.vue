@@ -357,7 +357,14 @@ function refreshPolicyLabel(policy: string) {
 }
 function locatorBrief(a: Asset) {
   const loc: any = a.locator || {}
-  if (a.kind === 'table') return loc.table || '—'
+  if (a.kind === 'table') {
+    // 检查是否为 Neo4j 资产
+    const conn = connStore.items.find(c => c.id === a.connection_id)
+    if (conn && conn.type === 'neo4j') {
+      return `Neo4j: ${loc.table || '—'}`
+    }
+    return loc.table || '—'
+  }
   if (a.kind === 'sql_view') return ((loc.sql || '') as string).slice(0, 80) + (loc.sql && (loc.sql as string).length > 80 ? '...' : '')
   return loc.source_type === 'file' ? loc.file_path || loc.path || ''
     : loc.source_type === 's3' ? loc.key || ''
